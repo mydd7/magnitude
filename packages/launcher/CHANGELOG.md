@@ -1,5 +1,28 @@
 # @magnitudedev/cli
 
+## 0.3.42
+
+### Patch Changes
+
+- [`c1f013b`](https://github.com/magnitudedev/magnitude/commit/c1f013b6d42d0503ef32afc498cce18603f77cd9) Thanks [@thrgreenwald](https://github.com/thrgreenwald)! - Move idle elastic expert-bank home rehoming and SSD fill off the inference scheduler thread onto the bank storage thread with per-batch preemption and live UMA supply guards so incoming chat prompts no longer stall behind multi-second background disk imports, fix `all_whole_published` whole-residency accounting below `max_slots`, stop runtime drafter yield from force-restoring and oscillating when the bank reaches whole residency, and report `Queued` progress before awaiting worker admission.
+
+- [`ba5c8e9`](https://github.com/magnitudedev/magnitude/commit/ba5c8e927dae0c393e7d016fc698ca1f15f0af8d) Thanks [@anerli](https://github.com/anerli)! - Fix four adaptive draft controller accounting defects in speculative decode: price unmeasured resident verify widths by physical row-padding class, account for stateful neural drafter catch-up cost on short prompt-lookup detours, prevent overlapping look probes while an earlier look block is unscored, and preserve proven 3-sample latency medians across single transient stalls.
+
+- [`ce60b87`](https://github.com/magnitudedev/magnitude/commit/ce60b87fba653867128d23d9408396a74da74c57) Thanks [@thrgreenwald](https://github.com/thrgreenwald)! - Fix Vulkan compute pipeline creation internal assertion errors (`VK_ERROR_UNKNOWN`) on Qualcomm Adreno GPUs (Issue [#688](https://github.com/magnitudedev/magnitude/issues/688)):
+
+  - Enable both `inline_calls` and `merge_maximal_reconvergence_returns` (when `VK_KHR_shader_maximal_reconvergence` is supported) for `vk::DriverId::QUALCOMM_PROPRIETARY` in `seismic-vulkan` so shipped SPIR-V eliminates un-inlined array-passing `OpFunctionCall` chains and unmerged early returns under `MaximallyReconvergesKHR`.
+  - Keep the `seismic_div_rn` SiLU loop in `recurrent.glsl` (`gated_delta_step`) and the output-gating loop (`gated_delta_step_gate`) rolled (`[[dont_unroll]]`) while keeping `inputs[]`/`weights[]` statically indexed in registers, avoiding 8x duplication of `seismic_div_rn` while `state` is live and avoiding wasted SiLU evaluations on single-token decode.
+  - Replace the duplicated `!out_.unrounded`/`out_.unrounded` `[[unroll]]` epilogue loops in `projection.glsl` (`projection_gemv`) with a single uniform rolled `[[dont_unroll]]` loop over the lane's assigned `(r, m)` outputs, factoring `projection_put_pair` out of `unrounded` duplication and avoiding `2 * r_rows * maxm` unrolled copies of `functions_activate` / `seismic_div_rn` in `dense_expand_gemv4/8` while keeping accumulator reads statically indexed in registers.
+
+- [`6481d30`](https://github.com/magnitudedev/magnitude/commit/6481d30b1000088909c8647afcc0285b4ec40baa) Thanks [@thrgreenwald](https://github.com/thrgreenwald)! - Fix RTX 5090 (SM120) decode regressions and macOS Metal UMA bank-shrink / conveyor lease avalanche regressions:
+  - Gate the 4x `q`-unroll inside CUDA `KBlockPipe` (`projection.cuh`) off SM120 (`FP4_MMA`) and dense weights, eliminating the +24–44 register spike on paired narrow/wide GEMVs while preserving SM86/89 local block-scale folding.
+  - Restore `K / P <= 2048` for `KSPLIT == 4` in `dense.seismic` and lower the `GATHER_KSPLIT == 1` occupancy threshold from `4 * device.units` to `2 * device.units` in `routed.seismic` so 170-SM GPUs do not default into 2–4x slower split-K forms.
+  - Reserve a bounded Wave-2 `recount()` budget slice (`min(budget / 10, 6 s)`) in `Tuner` when provisional `follows` dependants exist so stale dependants still qualify instead of starving into unqualified `CanonicalFallback`.
+  - Relax `DriftDetector` `cold_to_warm_cliff` from `0.4` to `0.65` while a timing bucket is unproven (`count < COST_SAMPLES`) so a warm second sample evicts a cold first-ever capture before a transient blip can seal an inflated median.
+  - Exclude synchronous bank-shrink time from `IdleClass` `open_started` rebuild cost and track speculative multi-row `decode_rows` in `Served` for `value_cache` bank valuation.
+  - Reconcile own live `MTLDevice.currentAllocatedSize` out of `AGXAccelerator` `wire_count` before attributing `others_wired` in `HostGrant::Wired` so own Metal allocations are not double-counted against `execution_reserve()`.
+  - Remap cold experts into compact scratch slots `0..max_missing` under partial `Placer::Bank` UMA leases in `Scratch::compute_lease_records` / `claim_scratch` so small misses evict `O(missing)` records instead of avalanching across `0..lent`.
+
 ## 0.3.41
 
 ### Patch Changes
